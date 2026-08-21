@@ -49,7 +49,8 @@ void onArrayStart(void* ctx) { static_cast<TestContext*>(ctx)->events.push_back(
 void onArrayEnd(void* ctx) { static_cast<TestContext*>(ctx)->events.push_back({EventType::ARRAY_END, {}}); }
 
 JsonCallbacks makeCallbacks(TestContext* ctx) {
-  return {ctx, onKey, onString, onNumber, onBool, onNull, onObjectStart, onObjectEnd, onArrayStart, onArrayEnd};
+  return {ctx,           onKey,       onString,     onNumber,   onBool,  onNull,
+          onObjectStart, onObjectEnd, onArrayStart, onArrayEnd, nullptr, nullptr};
 }
 
 std::vector<Event> parse(const char* json) {

@@ -14,6 +14,10 @@ struct JsonCallbacks {
   void (*onObjectEnd)(void* ctx);
   void (*onArrayStart)(void* ctx);
   void (*onArrayEnd)(void* ctx);
+  // When set, string VALUES are streamed (decoded) instead of being capped at
+  // TOKEN_BUF_SIZE. onString is not called for those values. Keys still use onKey.
+  void (*onStringChunk)(void* ctx, const char* data, size_t len) = nullptr;
+  void (*onStringEnd)(void* ctx) = nullptr;
 };
 
 class StreamingJsonParser {
@@ -55,6 +59,9 @@ class StreamingJsonParser {
 
   bool inArray() const { return nestingDepth > 0 && nestingStack[nestingDepth - 1] == Container::ARRAY; }
 
+  void finishUnicodeCodepoint();
+  void emitUtf8(uint32_t cp);
+
   JsonCallbacks cb;
   char tokenBuf[TOKEN_BUF_SIZE];
   size_t tokenLen;
@@ -63,6 +70,9 @@ class StreamingJsonParser {
   bool escaped;
   bool tokenOverflow;
   bool error;
+  uint8_t unicodeNibbles;
+  uint16_t unicodeCode;
+  uint16_t highSurrogate;
 
   Container nestingStack[MAX_NESTING];
   uint8_t nestingDepth;

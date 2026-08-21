@@ -15,6 +15,7 @@
 #include "CrossPointSettings.h"
 #include "KOReaderCredentialStore.h"
 #include "ReaderFontSizes.h"
+#include "ReadwiseCredentialStore.h"
 #include "activities/settings/SettingsActivity.h"
 #include "util/DictionaryRegistry.h"
 
@@ -407,6 +408,23 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
               KOREADER_STORE.saveToFile();
             },
             "koSyncBehavior", StrId::STR_KOREADER_SYNC),
+        SettingInfo::DynamicString(
+            StrId::STR_READWISE_API_KEY, [] { return std::string(); },
+            [](const std::string& v) {
+              if (v.empty()) {
+                return;
+              }
+              READWISE_STORE.setApiKey(v);
+              READWISE_STORE.saveToFile();
+            },
+            "readwiseApiKey", StrId::STR_READWISE),
+        SettingInfo::DynamicString(
+            StrId::STR_READWISE_TAG, [] { return READWISE_STORE.getTag(); },
+            [](const std::string& v) {
+              READWISE_STORE.setTag(v);
+              READWISE_STORE.saveToFile();
+            },
+            "readwiseTag", StrId::STR_READWISE),
         // --- Status Bar Settings (web-only, uses StatusBarSettingsActivity) ---
         SettingInfo::Toggle(StrId::STR_CHAPTER_PAGE_COUNT, &CrossPointSettings::statusBarChapterPageCount,
                             "statusBarChapterPageCount", StrId::STR_CUSTOMISE_STATUS_BAR),

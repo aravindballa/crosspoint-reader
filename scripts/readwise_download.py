@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Download Readwise Reader documents matching a tag as EPUBs.
 
-CrossPoint cannot render PDFs, and Readwise's Reader API returns articles as
-HTML (not PDF). This host-side tool wraps that HTML in a minimal EPUB 3 using
-the same zip layout as scripts/generate_test_epub.py, so the files can be
-copied onto an SD card and opened in CrossPoint.
+Primary path is on-device: Settings → System → Readwise (API key + tag, then
+Download). This host-side tool is an optional bulk alternative when you want to
+copy files onto the SD card from a computer.
 
-Original EPUB uploads are streamed from Readwise's raw_source_url. PDF, video,
-tweet, highlight, and note documents are skipped.
+CrossPoint cannot render PDFs, and Readwise's Reader API returns articles as
+HTML (not PDF). Both the firmware and this script wrap that HTML in a minimal
+EPUB 3. Original EPUB uploads are streamed from Readwise's raw_source_url.
+PDF, video, tweet, highlight, and note documents are skipped.
 
 Settings (both required — the script exits without calling the API if either
 is missing):
