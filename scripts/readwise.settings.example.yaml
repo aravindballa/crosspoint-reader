@@ -1,0 +1,7 @@
+# Copy to scripts/readwise.settings.yaml and fill both fields.
+# Get a token at https://readwise.io/access_token
+# The script refuses to run if either value is empty.
+
+readwise_api_key: ""
+readwise_tag: ""
+output_dir: "./readwise-epubs"

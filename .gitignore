@@ -31,3 +31,6 @@ lib/EpdFont/scripts/output/
 /sdkconfig.*
 sdkconfig.sticky
 flake.*
+# Host-side Readwise export: keep API keys and generated EPUBs off git
+scripts/readwise.settings.yaml
+/readwise-epubs/
