@@ -1,13 +1,13 @@
 #include "ReadwiseClient.h"
 
 #include <HalStorage.h>
-#include "HttpDownloader.h"
 #include <Logging.h>
 
 #include <cstdio>
 #include <cstring>
 
 #include "EpubComposer.h"
+#include "HttpDownloader.h"
 #include "ReadwiseJsonParser.h"
 
 namespace {
@@ -21,8 +21,8 @@ void urlEncode(const char* src, char* dst, size_t dstSize) {
   size_t o = 0;
   for (size_t i = 0; src[i] != '\0' && o + 4 < dstSize; i++) {
     const unsigned char c = static_cast<unsigned char>(src[i]);
-    const bool unreserved = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-                            c == '-' || c == '_' || c == '.' || c == '~';
+    const bool unreserved = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
+                            c == '_' || c == '.' || c == '~';
     if (unreserved) {
       dst[o++] = static_cast<char>(c);
     } else {
@@ -48,7 +48,7 @@ struct RequestState {
   std::vector<ReadwiseClient::DocMeta>* items = nullptr;
   ReadwiseClient::DocMeta current{};
   char nextCursor[192] = {0};
-  EpubComposer* composer = nullptr;   // download mode when non-null
+  EpubComposer* composer = nullptr;  // download mode when non-null
   ReadwiseClient::DocumentContent* meta = nullptr;
   bool aborted = false;
 };
@@ -144,11 +144,13 @@ ReadwiseClient::Result ReadwiseClient::listPage(const char* apiKey, const char* 
   headers.emplace_back("Authorization", std::string("Token ") + apiKey);
 
   LOG_INF("RWISE", "Listing: %s", url);
-  const bool fetched =
-      HttpDownloader::fetchUrl(url, [&parser](const uint8_t* data, size_t len) {
+  const bool fetched = HttpDownloader::fetchUrl(
+      url,
+      [&parser](const uint8_t* data, size_t len) {
         parser.feed(reinterpret_cast<const char*>(data), len);
         return !parser.hasError();
-      }, headers);
+      },
+      headers);
   if (!fetched || parser.hasError()) {
     LOG_ERR("RWISE", "List request failed (http ok: %d, json error: %d)", fetched, parser.hasError());
     return HTTP_ERROR;
@@ -160,13 +162,14 @@ ReadwiseClient::Result ReadwiseClient::listPage(const char* apiKey, const char* 
   return OK;
 }
 
-ReadwiseClient::Result ReadwiseClient::downloadDocument(const char* apiKey, const char* docId,
-                                                        EpubComposer& composer, DocumentContent& outMeta,
-                                                        const bool* cancelFlag) {
+ReadwiseClient::Result ReadwiseClient::downloadDocument(const char* apiKey, const char* docId, EpubComposer& composer,
+                                                        DocumentContent& outMeta, const bool* cancelFlag) {
   if (cancelFlag != nullptr && *cancelFlag) return CANCELLED;
 
   char url[URL_BUF_SIZE];
-  snprintf(url, sizeof(url), "%sid=%s&withHtmlContent=true", API_BASE, docId);
+  char idEnc[64];
+  urlEncode(docId, idEnc, sizeof(idEnc));
+  snprintf(url, sizeof(url), "%sid=%s&withHtmlContent=true", API_BASE, idEnc);
 
   RequestState state;
   state.composer = &composer;
@@ -183,12 +186,14 @@ ReadwiseClient::Result ReadwiseClient::downloadDocument(const char* apiKey, cons
   headers.emplace_back("Authorization", std::string("Token ") + apiKey);
 
   LOG_INF("RWISE", "Fetching content: %s", url);
-  const bool fetched =
-      HttpDownloader::fetchUrl(url, [&parser, cancelFlag](const uint8_t* data, size_t len) {
+  const bool fetched = HttpDownloader::fetchUrl(
+      url,
+      [&parser, cancelFlag](const uint8_t* data, size_t len) {
         if (cancelFlag != nullptr && *cancelFlag) return false;
         parser.feed(reinterpret_cast<const char*>(data), len);
         return !parser.hasError();
-      }, headers);
+      },
+      headers);
   if (!fetched || parser.hasError() || state.aborted) {
     LOG_ERR("RWISE", "Download failed (http ok: %d, json error: %d)", fetched, parser.hasError());
     return (cancelFlag != nullptr && *cancelFlag) ? CANCELLED : HTTP_ERROR;
@@ -204,8 +209,8 @@ void ReadwiseClient::buildEpubPath(const char* title, const char* docId, char* o
   size_t o = 0;
   for (size_t i = 0; title[i] != '\0' && o < MAX_BASE_BYTES;) {
     const unsigned char c = static_cast<unsigned char>(title[i]);
-    const bool safeChar = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-                          c == '-' || c == '_' || c == ' ';
+    const bool safeChar =
+        (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == ' ';
     if (safeChar) {
       base[o++] = static_cast<char>(c);
       i++;

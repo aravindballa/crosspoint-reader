@@ -1221,7 +1221,13 @@ void CrossPointWebServer::handleGetSettings() const {
         if (s.stringGetter) {
           doc["value"] = s.stringGetter();
         } else if (s.stringMaxLen > 0) {
-          doc["value"] = reinterpret_cast<const char*>(&SETTINGS) + s.stringOffset;
+          if (s.obfuscated) {
+            // Never expose stored secrets over the API; an empty value also
+            // means "unchanged" on POST.
+            doc["value"] = "";
+          } else {
+            doc["value"] = reinterpret_cast<const char*>(&SETTINGS) + s.stringOffset;
+          }
         }
         break;
       }
@@ -1306,6 +1312,11 @@ void CrossPointWebServer::handlePostSettings() {
       }
       case SettingType::STRING: {
         const std::string val = doc[s.key].as<std::string>();
+        if (s.obfuscated && val.empty()) {
+          // Empty POST for an obfuscated field = untouched secret (the API
+          // never hands it out, so empty means "no change").
+          break;
+        }
         if (s.stringSetter) {
           s.stringSetter(val);
         } else if (s.stringMaxLen > 0) {

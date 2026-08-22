@@ -6,8 +6,12 @@
 namespace {
 constexpr HtmlToXhtml::TagDef kTags[] = {
     {"p", HtmlToXhtml::Kind::PARA_BLOCK},
-    {"h1", HtmlToXhtml::Kind::PARA_BLOCK}, {"h2", HtmlToXhtml::Kind::PARA_BLOCK}, {"h3", HtmlToXhtml::Kind::PARA_BLOCK},
-    {"h4", HtmlToXhtml::Kind::PARA_BLOCK}, {"h5", HtmlToXhtml::Kind::PARA_BLOCK}, {"h6", HtmlToXhtml::Kind::PARA_BLOCK},
+    {"h1", HtmlToXhtml::Kind::PARA_BLOCK},
+    {"h2", HtmlToXhtml::Kind::PARA_BLOCK},
+    {"h3", HtmlToXhtml::Kind::PARA_BLOCK},
+    {"h4", HtmlToXhtml::Kind::PARA_BLOCK},
+    {"h5", HtmlToXhtml::Kind::PARA_BLOCK},
+    {"h6", HtmlToXhtml::Kind::PARA_BLOCK},
     {"ul", HtmlToXhtml::Kind::BLOCK},
     {"ol", HtmlToXhtml::Kind::BLOCK},
     {"li", HtmlToXhtml::Kind::BLOCK},
@@ -22,12 +26,18 @@ constexpr HtmlToXhtml::TagDef kTags[] = {
     {"td", HtmlToXhtml::Kind::BLOCK},
     {"th", HtmlToXhtml::Kind::BLOCK},
     {"caption", HtmlToXhtml::Kind::BLOCK},
-    {"em", HtmlToXhtml::Kind::INLINE},     {"i", HtmlToXhtml::Kind::INLINE},
-    {"strong", HtmlToXhtml::Kind::INLINE}, {"b", HtmlToXhtml::Kind::INLINE},
-    {"u", HtmlToXhtml::Kind::INLINE},      {"s", HtmlToXhtml::Kind::INLINE},
-    {"del", HtmlToXhtml::Kind::INLINE},    {"ins", HtmlToXhtml::Kind::INLINE},
-    {"small", HtmlToXhtml::Kind::INLINE},  {"code", HtmlToXhtml::Kind::INLINE},
-    {"sup", HtmlToXhtml::Kind::INLINE},    {"sub", HtmlToXhtml::Kind::INLINE},
+    {"em", HtmlToXhtml::Kind::INLINE},
+    {"i", HtmlToXhtml::Kind::INLINE},
+    {"strong", HtmlToXhtml::Kind::INLINE},
+    {"b", HtmlToXhtml::Kind::INLINE},
+    {"u", HtmlToXhtml::Kind::INLINE},
+    {"s", HtmlToXhtml::Kind::INLINE},
+    {"del", HtmlToXhtml::Kind::INLINE},
+    {"ins", HtmlToXhtml::Kind::INLINE},
+    {"small", HtmlToXhtml::Kind::INLINE},
+    {"code", HtmlToXhtml::Kind::INLINE},
+    {"sup", HtmlToXhtml::Kind::INLINE},
+    {"sub", HtmlToXhtml::Kind::INLINE},
     {"a", HtmlToXhtml::Kind::INLINE},
     {"br", HtmlToXhtml::Kind::VOID_EMIT},
     {"hr", HtmlToXhtml::Kind::VOID_EMIT},
@@ -60,18 +70,43 @@ struct NamedEntity {
 // Common named entities resolved to UTF-8. Unknown names are dropped rather
 // than emitted raw, which would produce XML-invalid bare ampersands.
 constexpr NamedEntity kEntities[] = {
-    {"amp", "&"}, {"lt", "<"}, {"gt", ">"}, {"quot", "\""}, {"apos", "'"},
-    {"nbsp", "\xC2\xA0"}, {"mdash", "\xE2\x80\x94"}, {"ndash", "\xE2\x80\x93"},
-    {"hellip", "\xE2\x80\xA6"}, {"lsquo", "\xE2\x80\x98"}, {"rsquo", "\xE2\x80\x99"},
-    {"ldquo", "\xE2\x80\x9C"}, {"rdquo", "\xE2\x80\x9D"}, {"laquo", "\xC2\xAB"},
-    {"raquo", "\xC2\xBB"}, {"copy", "\xC2\xA9"}, {"reg", "\xC2\xAE"},
-    {"trade", "\xE2\x84\xA2"}, {"deg", "\xC2\xB0"}, {"middot", "\xC2\xB7"},
-    {"bull", "\xE2\x80\xA2"}, {"sect", "\xC2\xA7"}, {"para", "\xC2\xB6"},
-    {"plusmn", "\xC2\xB1"}, {"times", "\xC3\x97"}, {"divide", "\xC3\xB7"},
-    {"eacute", "\xC3\xA9"}, {"egrave", "\xC3\xA8"}, {"agrave", "\xC3\xA0"},
-    {"ccedil", "\xC3\xA7"}, {"szlig", "\xC3\x9F"}, {"uuml", "\xC3\xBC"},
-    {"ouml", "\xC3\xB6"}, {"auml", "\xC3\xA4"}, {"oelig", "\xC5\x93"},
-    {"dagger", "\xE2\x80\xA0"}, {"euro", "\xE2\x82\xAC"},
+    {"amp", "&"},
+    {"lt", "<"},
+    {"gt", ">"},
+    {"quot", "\""},
+    {"apos", "'"},
+    {"nbsp", "\xC2\xA0"},
+    {"mdash", "\xE2\x80\x94"},
+    {"ndash", "\xE2\x80\x93"},
+    {"hellip", "\xE2\x80\xA6"},
+    {"lsquo", "\xE2\x80\x98"},
+    {"rsquo", "\xE2\x80\x99"},
+    {"ldquo", "\xE2\x80\x9C"},
+    {"rdquo", "\xE2\x80\x9D"},
+    {"laquo", "\xC2\xAB"},
+    {"raquo", "\xC2\xBB"},
+    {"copy", "\xC2\xA9"},
+    {"reg", "\xC2\xAE"},
+    {"trade", "\xE2\x84\xA2"},
+    {"deg", "\xC2\xB0"},
+    {"middot", "\xC2\xB7"},
+    {"bull", "\xE2\x80\xA2"},
+    {"sect", "\xC2\xA7"},
+    {"para", "\xC2\xB6"},
+    {"plusmn", "\xC2\xB1"},
+    {"times", "\xC3\x97"},
+    {"divide", "\xC3\xB7"},
+    {"eacute", "\xC3\xA9"},
+    {"egrave", "\xC3\xA8"},
+    {"agrave", "\xC3\xA0"},
+    {"ccedil", "\xC3\xA7"},
+    {"szlig", "\xC3\x9F"},
+    {"uuml", "\xC3\xBC"},
+    {"ouml", "\xC3\xB6"},
+    {"auml", "\xC3\xA4"},
+    {"oelig", "\xC5\x93"},
+    {"dagger", "\xE2\x80\xA0"},
+    {"euro", "\xE2\x82\xAC"},
 };
 
 char lower(const char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c + 32) : c; }
@@ -247,7 +282,7 @@ void HtmlToXhtml::startOpenTag(const TagDef& def, const bool selfClosing) {
     static constexpr const char* BAD_SCHEMES[] = {"javascript:", "data:", "vbscript:"};
     for (const char* scheme : BAD_SCHEMES) {
       size_t i = 0;
-      while (scheme[i] != '\0' && lower(href_[i]) == scheme[i]) i++;
+      while (scheme[i] != '\0' && i < hrefLen_ && lower(href_[i]) == scheme[i]) i++;
       if (scheme[i] == '\0') safe = false;
     }
     if (safe) {
@@ -272,15 +307,16 @@ void HtmlToXhtml::startOpenTag(const TagDef& def, const bool selfClosing) {
 void HtmlToXhtml::completeOpenTag() {
   tagName_[nameLen_] = '\0';
   if (dropDepth_ > 0) {
-    // Nested suppressible tags unwind via their own close tags.
+    // Nested suppressible tags unwind via their own close tags. RAW tags are
+    // NOT pushed: their scanner consumes the closing tag itself, so a
+    // dropStack_ entry would never pop and suppress the rest of the document.
     const TagDef* def = findTag(tagName_);
-    if (def && (def->kind == Kind::DROP_CONTENT || def->kind == Kind::RAW)) {
-      if (dropDepth_ < MAX_DROP_DEPTH) dropStack_[dropDepth_++] = def;
-      if (def->kind == Kind::RAW) {
-        rawTag_ = def;
-        rawMatchPos_ = 0;
-        state_ = State::RAW_TEXT;
-      }
+    if (def && def->kind == Kind::RAW) {
+      rawTag_ = def;
+      rawMatchPos_ = 0;
+      state_ = State::RAW_TEXT;
+    } else if (def && def->kind == Kind::DROP_CONTENT && dropDepth_ < MAX_DROP_DEPTH) {
+      dropStack_[dropDepth_++] = def;
     }
     return;
   }
@@ -306,7 +342,12 @@ void HtmlToXhtml::processCloseTag() {
 }
 
 void HtmlToXhtml::handleTextChar(const char c) {
-  if (dropDepth_ > 0) return;
+  if (dropDepth_ > 0) {
+    // Tag markup must keep parsing inside dropped containers, or the close
+    // tag that ends suppression would itself be swallowed.
+    if (c == '<') state_ = State::TAG_START;
+    return;
+  }
 
   switch (c) {
     case '<':
@@ -566,7 +607,7 @@ void HtmlToXhtml::feed(const char* data, const size_t len) {
         break;
 
       case State::COMMENT:
-        if (c == '-' ) {
+        if (c == '-') {
           commentDashRun_++;
         } else if (c == '>' && commentDashRun_ >= 2) {
           state_ = State::TEXT;

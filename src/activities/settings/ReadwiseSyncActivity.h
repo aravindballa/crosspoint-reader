@@ -1,8 +1,9 @@
 #pragma once
 
-#include <string>
+#include <I18n.h>
 
 #include "activities/Activity.h"
+#include "network/ReadwiseClient.h"
 
 /**
  * Downloads Readwise Reader documents carrying the configured tag as EPUBs
@@ -26,15 +27,23 @@ class ReadwiseSyncActivity final : public Activity {
 
   void performSync();
   bool downloadOne(const char* id, const char* title);
+  StrId resultToErrorId(ReadwiseClient::Result result) const;
   void launchWifiSelection();
   void onWifiSelectionComplete(bool connected);
 
   State state_ = SYNCING;
   std::string statusLine_;
-  std::string errorDetail_;
+  // Detail line below the failure headline; STR_NONE_OPT = no detail.
+  StrId errorStrId_ = StrId::STR_NONE_OPT;
   int downloadedCount_ = 0;
   int skippedCount_ = 0;
   bool started_ = false;
   bool cancelRequested_ = false;
   bool shouldTearDownWifiOnExit_ = false;
+
+  // Per-download scratch that would blow the local-variable stack budget if
+  // it lived inside downloadOne()'s frame.
+  static constexpr size_t EPUB_PATH_SIZE = 160;
+  char epubPath_[EPUB_PATH_SIZE];
+  ReadwiseClient::DocumentContent docMeta_{};
 };

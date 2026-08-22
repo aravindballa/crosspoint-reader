@@ -37,8 +37,14 @@ class EpubComposer {
   static int sinkWrite(void* ctx, const char* data, size_t len);
 
   static constexpr size_t PATH_SIZE = 160;
+  // Scratch for XML-escaped metadata in endContent(); members rather than
+  // locals keep ~380 bytes off the activity call stack.
+  static constexpr size_t ESC_TITLE_SIZE = 256;
+  static constexpr size_t ESC_AUTHOR_SIZE = 128;
 
   char path_[PATH_SIZE];
+  char escTitle_[ESC_TITLE_SIZE];
+  char escAuthor_[ESC_AUTHOR_SIZE];
   HalFile file_;
   ZipStreamWriter zip_;
   HtmlToXhtml html_;

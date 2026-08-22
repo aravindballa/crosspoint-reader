@@ -46,6 +46,20 @@ bool isRedirect(int status) {
   return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
 }
 
+// Host[:port] of a URL, lowercased; empty when unparseable. Used to keep
+// credential headers away from redirect targets on other hosts.
+std::string urlHost(const std::string& url) {
+  const size_t schemeEnd = url.find("://");
+  if (schemeEnd == std::string::npos) return "";
+  std::string rest = url.substr(schemeEnd + 3);
+  const size_t slash = rest.find('/');
+  if (slash != std::string::npos) rest.resize(slash);
+  const size_t at = rest.rfind('@');
+  if (at != std::string::npos) rest = rest.substr(at + 1);
+  for (char& c : rest) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  return rest;
+}
+
 #if defined(FREEINK_NET_WOLFSSL)
 HttpDownloader::DownloadError runGetWolf(const std::string& startUrl, const std::string& username,
                                          const std::string& password, Sink& sink) {
@@ -63,12 +77,15 @@ HttpDownloader::DownloadError runGetWolf(const std::string& startUrl, const std:
     // append a second User-Agent header, which strict servers reject (aiohttp
     // answers 400 "Duplicate 'User-Agent' header found").
     http.setUserAgent("CrossPoint-ESP32-" CROSSPOINT_VERSION);
-    if (!username.empty() && !password.empty()) {
+    // Credentials never follow a redirect to a different host.
+    const bool trustedHost = urlHost(url) == urlHost(startUrl);
+    if (trustedHost && !username.empty() && !password.empty()) {
       const std::string credentials = username + ":" + password;
       const String encoded = base64::encode(credentials.c_str());
       http.addHeader("Authorization", std::string("Basic ") + encoded.c_str());
     }
     for (const auto& header : sink.extraHeaders) {
+      if (!trustedHost && header.first == "Authorization") continue;
       http.addHeader(header.first, header.second);
     }
 
@@ -164,6 +181,14 @@ HttpDownloader::DownloadError runGet(const std::string& url, const std::string& 
   int64_t contentLength = esp_http_client_fetch_headers(client);
   int status = esp_http_client_get_status_code(client);
   for (int hop = 0; isRedirect(status) && hop < MAX_REDIRECTS; ++hop) {
+    // Never send credentials to a redirected-to host: drop Authorization
+    // (Basic or token) when the Location host differs from the request's.
+    char* location = nullptr;
+    if (esp_http_client_get_header(client, "Location", &location) == ESP_OK && location != nullptr &&
+        urlHost(location) != urlHost(url)) {
+      LOG_DBG("HTTP", "cross-host redirect: dropping Authorization");
+      esp_http_client_delete_header(client, "Authorization");
+    }
     if (esp_http_client_set_redirection(client) != ESP_OK) break;
     esp_http_client_close(client);
     err = esp_http_client_open(client, 0);

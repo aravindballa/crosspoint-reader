@@ -4,19 +4,31 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <WiFi.h>
 
 #include <cstdio>
+#include <memory>
 #include <vector>
 
 #include "CrossPointSettings.h"
-#include "MappedInputManager.h"
-#include "network/ReadwiseClient.h"
 #include "EpubComposer.h"
+#include "MappedInputManager.h"
 #include "SilentRestart.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+
+StrId ReadwiseSyncActivity::resultToErrorId(const ReadwiseClient::Result result) const {
+  switch (result) {
+    case ReadwiseClient::AUTH_FAILED:
+      return StrId::STR_READWISE_ERR_AUTH;
+    case ReadwiseClient::CANCELLED:
+      return StrId::STR_NONE_OPT;
+    default:
+      return StrId::STR_READWISE_ERR_NETWORK;
+  }
+}
 
 void ReadwiseSyncActivity::onEnter() {
   Activity::onEnter();
@@ -62,35 +74,46 @@ void ReadwiseSyncActivity::onWifiSelectionComplete(const bool connected) {
 }
 
 bool ReadwiseSyncActivity::downloadOne(const char* id, const char* title) {
-  char path[160];
-  ReadwiseClient::buildEpubPath(title, id, path, sizeof(path));
+  ReadwiseClient::buildEpubPath(title, id, epubPath_, sizeof(epubPath_));
 
-  if (Storage.exists(path)) {
+  if (Storage.exists(epubPath_)) {
     skippedCount_++;
     return true;
   }
 
-  char progressBuf[96];
+  char progressBuf[80];
   snprintf(progressBuf, sizeof(progressBuf), "[%d] %s", downloadedCount_ + skippedCount_ + 1,
            title[0] != '\0' ? title : "...");
   statusLine_ = progressBuf;
   requestUpdate(true);
 
-  EpubComposer composer(path);
-  if (!composer.begin() || !composer.beginContent()) {
-    errorDetail_ = "cannot write to /Readwise";
+  // Heap-allocated: the composer holds ~1KB of buffers and would push the
+  // call stack past the project's local-variable budget.
+  auto composer = makeUniqueNoThrow<EpubComposer>(epubPath_);
+  if (!composer) {
+    errorStrId_ = StrId::STR_READWISE_ERR_SD;
+    return false;
+  }
+  if (!composer->begin() || !composer->beginContent()) {
+    // abort() removes the partial file; without it the existence check
+    // would skip this article on every future sync.
+    composer->abort();
+    errorStrId_ = StrId::STR_READWISE_ERR_WRITE;
     return false;
   }
 
-  ReadwiseClient::DocumentContent meta = {};
-  const auto result = ReadwiseClient::downloadDocument(SETTINGS.readwiseApiKey, id, composer, meta, &cancelRequested_);
+  docMeta_.title[0] = '\0';
+  docMeta_.author[0] = '\0';
+  const auto result =
+      ReadwiseClient::downloadDocument(SETTINGS.readwiseApiKey, id, *composer, docMeta_, &cancelRequested_);
   if (result != ReadwiseClient::OK) {
-    composer.abort();
-    errorDetail_ = result == ReadwiseClient::CANCELLED ? "" : ReadwiseClient::errorString(result);
+    composer->abort();
+    errorStrId_ = resultToErrorId(result);
     return false;
   }
-  if (!composer.endContent(meta.title[0] != '\0' ? meta.title : "Untitled", meta.author, id)) {
-    errorDetail_ = "SD write failed";
+  if (!composer->endContent(docMeta_.title[0] != '\0' ? docMeta_.title : "Untitled", docMeta_.author, id)) {
+    composer->abort();
+    errorStrId_ = StrId::STR_READWISE_ERR_SD;
     return false;
   }
   downloadedCount_++;
@@ -113,19 +136,22 @@ void ReadwiseSyncActivity::performSync() {
 
     std::vector<ReadwiseClient::DocMeta> items;
     char nextCursor[192] = "";
-    const auto result = ReadwiseClient::listPage(apiKey, tag, cursor, items, nextCursor, sizeof(nextCursor),
-                                                 &cancelRequested_);
+    const auto result =
+        ReadwiseClient::listPage(apiKey, tag, cursor, items, nextCursor, sizeof(nextCursor), &cancelRequested_);
     if (result != ReadwiseClient::OK) {
       if (result == ReadwiseClient::CANCELLED) {
         state_ = CANCELLED;
       } else {
-        errorDetail_ = ReadwiseClient::errorString(result);
+        errorStrId_ = resultToErrorId(result);
         state_ = FAILED;
       }
       return;
     }
 
     for (const auto& item : items) {
+      // Pump input between articles so Back can cancel mid-page.
+      mappedInput.update();
+      if (mappedInput.wasReleased(MappedInputManager::Button::Back)) cancelRequested_ = true;
       if (cancelRequested_) break;
       if (!downloadOne(item.id, item.title)) {
         if (cancelRequested_) {
@@ -194,8 +220,8 @@ void ReadwiseSyncActivity::render(RenderLock&&) {
       break;
     case FAILED: {
       renderer.drawCenteredText(UI_12_FONT_ID, midY - 20, tr(STR_SYNC_FAILED_MSG), true, EpdFontFamily::BOLD);
-      if (!errorDetail_.empty()) {
-        renderer.drawCenteredText(UI_10_FONT_ID, midY + 10, errorDetail_.c_str());
+      if (errorStrId_ != StrId::STR_NONE_OPT) {
+        renderer.drawCenteredText(UI_10_FONT_ID, midY + 10, I18N.get(errorStrId_));
       }
       break;
     }

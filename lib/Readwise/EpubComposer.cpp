@@ -31,12 +31,28 @@ void xmlEscapeCopy(const char* src, char* dst, size_t dstSize) {
       dst[o++] = c;
     }
   }
-  // Back off to a UTF-8 lead byte so a truncated multibyte char stays valid.
-  while (o > 0 && (static_cast<uint8_t>(dst[o - 1]) & 0xC0) == 0x80) o--;
+  // Drop a trailing UTF-8 sequence only when truncation split it; complete
+  // sequences (even multi-byte ones) must survive untouched.
+  size_t tail = o;
+  while (tail > 0 && (static_cast<uint8_t>(dst[tail - 1]) & 0xC0) == 0x80) tail--;
+  if (o > tail && tail > 0) {
+    const uint8_t lead = static_cast<uint8_t>(dst[tail - 1]);
+    size_t expected = 1;
+    if ((lead & 0xF8) == 0xF0) {
+      expected = 4;
+    } else if ((lead & 0xF0) == 0xE0) {
+      expected = 3;
+    } else if ((lead & 0xE0) == 0xC0) {
+      expected = 2;
+    }
+    if (expected > 1 && o - (tail - 1) < expected) o = tail - 1;
+  }
   dst[o] = '\0';
 }
 
-bool writeChunk(ZipStreamWriter& zip, const char* s) { return zip.write(reinterpret_cast<const uint8_t*>(s), strlen(s)); }
+bool writeChunk(ZipStreamWriter& zip, const char* s) {
+  return zip.write(reinterpret_cast<const uint8_t*>(s), strlen(s));
+}
 
 const char* CONTAINER_XML =
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -75,8 +91,8 @@ bool EpubComposer::begin() {
     LOG_ERR("RWISE", "Cannot open %s", path_);
     return false;
   }
-  if (!zip_.begin(file_) || !zip_.beginEntry("mimetype") ||
-      !writeChunk(zip_, "application/epub+zip") || !zip_.finishEntry()) {
+  if (!zip_.begin(file_) || !zip_.beginEntry("mimetype") || !writeChunk(zip_, "application/epub+zip") ||
+      !zip_.finishEntry()) {
     LOG_ERR("RWISE", "mimetype entry failed");
     return false;
   }
@@ -105,24 +121,26 @@ bool EpubComposer::endContent(const char* title, const char* author, const char*
     return false;
   }
 
-  char escTitle[256];
-  char escAuthor[128];
-  xmlEscapeCopy(title, escTitle, sizeof(escTitle));
-  xmlEscapeCopy(author, escAuthor, sizeof(escAuthor));
+  // Member scratch buffers: keeps several hundred bytes off the activity
+  // call stack (see the stack-budget guideline).
+  xmlEscapeCopy(title, escTitle_, sizeof(escTitle_));
+  xmlEscapeCopy(author, escAuthor_, sizeof(escAuthor_));
 
   if (!zip_.beginEntry("OEBPS/content.opf")) return false;
-  char buf[128];
-  snprintf(buf, sizeof(buf),
-           "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
-           "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"bookid\">\n"
-           "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n"
-           "    <dc:identifier id=\"bookid\">urn:readwise:%s</dc:identifier>\n",
-           docId);
-  if (!writeChunk(zip_, buf)) return false;
+  // The fixed header is written as literals so its length is not bounded by
+  // any snprintf buffer; only docId passes through formatting.
+  static constexpr const char* OPF_HEAD =
+      "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+      "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"bookid\">\n"
+      "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n"
+      "    <dc:identifier id=\"bookid\">urn:readwise:";
+  if (!writeChunk(zip_, OPF_HEAD) || !writeChunk(zip_, docId) || !writeChunk(zip_, "</dc:identifier>\n")) {
+    return false;
+  }
   // Title/author are emitted as separate writes so an over-long escaped value
   // can never splice the template string mid-buffer.
-  if (!writeChunk(zip_, "    <dc:title>") || !writeChunk(zip_, escTitle) ||
-      !writeChunk(zip_, "</dc:title>\n    <dc:creator>") || !writeChunk(zip_, escAuthor) ||
+  if (!writeChunk(zip_, "    <dc:title>") || !writeChunk(zip_, escTitle_) ||
+      !writeChunk(zip_, "</dc:title>\n    <dc:creator>") || !writeChunk(zip_, escAuthor_) ||
       !writeChunk(zip_,
                   "</dc:creator>\n"
                   "    <dc:language>en</dc:language>\n"
@@ -151,7 +169,7 @@ bool EpubComposer::endContent(const char* title, const char* author, const char*
       "  <nav epub:type=\"toc\">\n"
       "    <ol>\n";
   if (!writeChunk(zip_, NAV_HEAD)) return false;
-  if (!writeChunk(zip_, "      <li><a href=\"content.xhtml\">") || !writeChunk(zip_, escTitle) ||
+  if (!writeChunk(zip_, "      <li><a href=\"content.xhtml\">") || !writeChunk(zip_, escTitle_) ||
       !writeChunk(zip_, "</a></li>\n")) {
     return false;
   }

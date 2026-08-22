@@ -3,6 +3,8 @@
 #include <cstring>
 
 namespace {
+bool isHexDigit(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
+
 int hexValue(char c) {
   if (c >= '0' && c <= '9') return c - '0';
   if (c >= 'a' && c <= 'f') return c - 'a' + 10;
@@ -54,10 +56,13 @@ void ReadwiseJsonParser::reset() {
 }
 
 void ReadwiseJsonParser::pushContainer(const Container c) {
-  if (depth_ < MAX_DEPTH) {
-    stack_[depth_] = c;
+  if (depth_ >= MAX_DEPTH) {
+    // Nesting beyond MAX_DEPTH is not representable; fail fast rather than
+    // indexing stack_ out of bounds.
+    error_ = true;
+    return;
   }
-  ++depth_;
+  stack_[depth_++] = c;
 }
 
 void ReadwiseJsonParser::popContainer() {
@@ -313,12 +318,29 @@ void ReadwiseJsonParser::handleStringChar(const char c) {
 
   if (c == '"') {
     flushOutput(true);
+    // An unterminated \uXXXX must not leak hex state into the next string.
+    unicode_ = UnicodeState::NONE;
+    hexLen_ = 0;
     state_ = State::SCANNING;
     expectingValue_ = false;
     return;
   }
 
   if (unicode_ != UnicodeState::NONE) {
+    if (!isHexDigit(c)) {
+      // Malformed escape (<4 hex digits): drop the partial sequence and
+      // resynchronize so a closing quote is not swallowed as a hex digit.
+      unicode_ = UnicodeState::NONE;
+      hexLen_ = 0;
+      if (c == '"') {
+        flushOutput(true);
+        state_ = State::SCANNING;
+        expectingValue_ = false;
+        return;
+      }
+      appendDecoded(static_cast<uint8_t>(c));
+      return;
+    }
     hexBuf_[hexLen_++] = c;
     if (hexLen_ == 4) {
       decodeUnicodeEscape();

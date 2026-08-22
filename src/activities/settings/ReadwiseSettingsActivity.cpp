@@ -38,28 +38,28 @@ void ReadwiseSettingsActivity::activateIndex(const int index) {
   // lingering flash would gray an unrelated row.
   app.clearTapFlash();
   if (index == ROW_API_KEY) {
-    startActivityForResult(std::make_unique<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_READWISE_API_KEY),
-                                                                   SETTINGS.readwiseApiKey,
-                                                                   sizeof(SETTINGS.readwiseApiKey) - 1, InputType::Text),
-                           [this](const ActivityResult& result) {
-                             if (!result.isCancelled) {
-                               const auto& kb = std::get<KeyboardResult>(result.data);
-                               snprintf(SETTINGS.readwiseApiKey, sizeof(SETTINGS.readwiseApiKey), "%s",
-                                        kb.text.c_str());
-                               SETTINGS.saveToFile();
-                             }
-                           });
+    startActivityForResult(
+        std::make_unique<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_READWISE_API_KEY),
+                                                SETTINGS.readwiseApiKey, sizeof(SETTINGS.readwiseApiKey) - 1,
+                                                InputType::Password),
+        [this](const ActivityResult& result) {
+          if (!result.isCancelled) {
+            const auto& kb = std::get<KeyboardResult>(result.data);
+            snprintf(SETTINGS.readwiseApiKey, sizeof(SETTINGS.readwiseApiKey), "%s", kb.text.c_str());
+            SETTINGS.saveToFile();
+          }
+        });
   } else if (index == ROW_TAG) {
-    startActivityForResult(std::make_unique<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_READWISE_TAG),
-                                                                   SETTINGS.readwiseTag,
-                                                                   sizeof(SETTINGS.readwiseTag) - 1, InputType::Text),
-                           [this](const ActivityResult& result) {
-                             if (!result.isCancelled) {
-                               const auto& kb = std::get<KeyboardResult>(result.data);
-                               snprintf(SETTINGS.readwiseTag, sizeof(SETTINGS.readwiseTag), "%s", kb.text.c_str());
-                               SETTINGS.saveToFile();
-                             }
-                           });
+    startActivityForResult(
+        std::make_unique<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_READWISE_TAG), SETTINGS.readwiseTag,
+                                                sizeof(SETTINGS.readwiseTag) - 1, InputType::Text),
+        [this](const ActivityResult& result) {
+          if (!result.isCancelled) {
+            const auto& kb = std::get<KeyboardResult>(result.data);
+            snprintf(SETTINGS.readwiseTag, sizeof(SETTINGS.readwiseTag), "%s", kb.text.c_str());
+            SETTINGS.saveToFile();
+          }
+        });
   } else if (index == ROW_SYNC_NOW) {
     startActivityForResult(std::make_unique<ReadwiseSyncActivity>(renderer, mappedInput),
                            [this](const ActivityResult&) { requestUpdate(); });
