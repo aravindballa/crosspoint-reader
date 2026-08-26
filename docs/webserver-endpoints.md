@@ -236,6 +236,11 @@ Types:
 
 The font-family setting includes SD-card font families when they are installed.
 
+Obfuscated string settings (secrets such as the Readwise API key,
+`readwiseApiKey`) never return their stored value: `GET` reports an empty
+`value`, and on `POST` an empty value leaves the stored secret unchanged.
+Secrets can only be set or cleared from the device UI.
+
 ### `POST /api/settings`
 
 Applies a partial settings update from a JSON object.

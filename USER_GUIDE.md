@@ -28,6 +28,7 @@ Welcome to the **CrossPoint** firmware. This guide outlines the hardware control
       - [3.6.5 OPDS Servers (Multiple Libraries)](#365-opds-servers-multiple-libraries)
       - [3.6.6 Web Settings (Wi-Fi + OPDS)](#366-web-settings-wi-fi--opds)
       - [3.6.7 KOReader Sync Quick Setup](#367-koreader-sync-quick-setup)
+      - [3.6.8 Readwise Sync](#368-readwise-sync)
         - [Option A: CrossPoint Sync Server (`sync.crosspointreader.com`, default)](#option-a-crosspoint-sync-server-synccrosspointreadercom-default)
         - [Option B: Legacy Public KOReader Server (`sync.koreader.rocks`)](#option-b-legacy-public-koreader-server-synckoreaderrocks)
         - [Option C: Self-Hosted Server (Docker Compose)](#option-c-self-hosted-server-docker-compose)
@@ -306,6 +307,8 @@ The Settings screen allows you to configure the device's behavior. There are a f
 
 - **OPDS Servers**: Manage one or more OPDS [(Open Publication Distribution System)](https://en.wikipedia.org/wiki/Open_Publication_Distribution_System) libraries for browsing and downloading books. See [OPDS Servers (Multiple Libraries)](#365-opds-servers-multiple-libraries) below.
 
+- **Readwise**: Download articles from your Readwise Reader account as EPUB files into a `/Readwise` folder on the SD card. See [Readwise Sync](#368-readwise-sync) below.
+
 - **Clear Reading Cache**: Clear the internal SD card cache.
 
 - **Check for updates**: Check for Crosspoint firmware updates over Wi-Fi. Firmware can also be updated without a USB connection by placing a `firmware.bin` file on the SD card.
@@ -489,6 +492,26 @@ Once any of the options above is set up, press **Confirm** while reading to open
 
 - With **Sync Behavior** set to **Ask every time**, choose **Apply Remote** to jump to remote progress or **Upload Local** to push current progress.
 - With **Sync Behavior** set to **Smart sync**, CrossPoint auto-resolves simple cases: upload when no remote progress exists, confirm and leave both unchanged when local and remote progress are already synchronized, upload when local progress is further ahead, or apply remote when remote progress is further ahead.
+
+#### 3.6.8 Readwise Sync
+
+CrossPoint can download articles from your [Readwise Reader](https://readwise.io/reader) account as EPUB files. Articles carrying a tag you choose are saved into a `/Readwise` folder on the SD card and open like any other book.
+
+1. Get your Readwise access token from `https://readwise.io/access_token`.
+
+2. In Readwise Reader, tag the articles you want on the device (any tag name works; pick one dedicated to e-reader reading).
+
+3. On the device, go to **Settings -> System -> Readwise**:
+
+   - **API Key**: enter your access token. It is stored obfuscated and shown masked afterwards.
+   - **Tag**: enter the tag to sync.
+   - **Sync Now**: connect to Wi-Fi if needed, then download all tagged articles.
+
+Notes:
+
+- Each article becomes one EPUB named `<title>_<id>.epub` in `/Readwise`. Re-running **Sync Now** only downloads articles not already on the device; delete an EPUB to re-download it.
+- Press **Back** while syncing to cancel between downloads. Failed downloads leave no partial files.
+- Images and scripts are stripped during conversion; text formatting, headings, lists, and links are kept.
 
 ### 3.7 Sleep Screen
 
