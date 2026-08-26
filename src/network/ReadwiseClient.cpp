@@ -13,16 +13,27 @@
 namespace {
 constexpr char API_BASE[] = "https://readwise.io/api/v3/list/?";
 constexpr size_t URL_BUF_SIZE = 512;
+// Documents per listing request. Each DocMeta is ~168 bytes, so the page
+// buffer is reserved before the TLS handshake competes for the same heap;
+// keep it small enough that a full page plus a wolfSSL session fits.
+constexpr int PAGE_LIMIT = 25;
 
 // Percent-encodes everything outside the RFC 3986 unreserved set.
-void urlEncode(const char* src, char* dst, size_t dstSize) {
+// Returns false if the encoded form did not fit, so a silently truncated
+// cursor can't send the caller back to page one forever.
+bool urlEncode(const char* src, char* dst, size_t dstSize) {
   // Named URL_HEX because Arduino's Print.h #defines HEX.
   constexpr char URL_HEX[] = "0123456789ABCDEF";
   size_t o = 0;
-  for (size_t i = 0; src[i] != '\0' && o + 4 < dstSize; i++) {
+  for (size_t i = 0; src[i] != '\0'; i++) {
     const unsigned char c = static_cast<unsigned char>(src[i]);
     const bool unreserved = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
                             c == '_' || c == '.' || c == '~';
+    const size_t needed = unreserved ? 1 : 3;
+    if (o + needed >= dstSize) {  // no room for this char plus the terminator
+      dst[o] = '\0';
+      return false;
+    }
     if (unreserved) {
       dst[o++] = static_cast<char>(c);
     } else {
@@ -32,6 +43,7 @@ void urlEncode(const char* src, char* dst, size_t dstSize) {
     }
   }
   dst[o] = '\0';
+  return true;
 }
 
 // Appends a non-null-terminated chunk to a fixed buffer, truncating safely.
@@ -43,6 +55,10 @@ void appendTo(char* dst, const size_t dstSize, const char* chunk, const size_t l
   memcpy(dst + used, chunk, n);
   dst[used + n] = '\0';
 }
+
+// Readwise answers a bad or revoked token with 401; 403 covers a token that
+// authenticates but lacks Reader access.
+bool isAuthFailure(const int status) { return status == 401 || status == 403; }
 
 struct RequestState {
   std::vector<ReadwiseClient::DocMeta>* items = nullptr;
@@ -115,23 +131,27 @@ ReadwiseClient::Result ReadwiseClient::listPage(const char* apiKey, const char* 
   if (cancelFlag != nullptr && *cancelFlag) return CANCELLED;
 
   char tagEnc[128];
-  urlEncode(tag, tagEnc, sizeof(tagEnc));
+  if (!urlEncode(tag, tagEnc, sizeof(tagEnc))) {
+    LOG_ERR("RWISE", "Tag too long to encode");
+    return HTTP_ERROR;
+  }
   char cursorEnc[256];
   cursorEnc[0] = '\0';
-  if (cursor[0] != '\0') {
-    urlEncode(cursor, cursorEnc, sizeof(cursorEnc));
+  if (cursor[0] != '\0' && !urlEncode(cursor, cursorEnc, sizeof(cursorEnc))) {
+    LOG_ERR("RWISE", "Page cursor too long to encode");
+    return HTTP_ERROR;
   }
 
   char url[URL_BUF_SIZE];
   if (cursorEnc[0] != '\0') {
-    snprintf(url, sizeof(url), "%stag=%s&limit=100&pageCursor=%s", API_BASE, tagEnc, cursorEnc);
+    snprintf(url, sizeof(url), "%stag=%s&limit=%d&pageCursor=%s", API_BASE, tagEnc, PAGE_LIMIT, cursorEnc);
   } else {
-    snprintf(url, sizeof(url), "%stag=%s&limit=100", API_BASE, tagEnc);
+    snprintf(url, sizeof(url), "%stag=%s&limit=%d", API_BASE, tagEnc, PAGE_LIMIT);
   }
 
   RequestState state;
   state.items = &outItems;
-  outItems.reserve(100);
+  outItems.reserve(PAGE_LIMIT);
 
   ReadwiseJsonParser::Callbacks callbacks = {};
   callbacks.ctx = &state;
@@ -144,16 +164,17 @@ ReadwiseClient::Result ReadwiseClient::listPage(const char* apiKey, const char* 
   headers.emplace_back("Authorization", std::string("Token ") + apiKey);
 
   LOG_INF("RWISE", "Listing: %s", url);
+  int status = 0;
   const bool fetched = HttpDownloader::fetchUrl(
       url,
       [&parser](const uint8_t* data, size_t len) {
         parser.feed(reinterpret_cast<const char*>(data), len);
         return !parser.hasError();
       },
-      headers);
+      headers, &status);
   if (!fetched || parser.hasError()) {
-    LOG_ERR("RWISE", "List request failed (http ok: %d, json error: %d)", fetched, parser.hasError());
-    return HTTP_ERROR;
+    LOG_ERR("RWISE", "List request failed (http %d, json error: %d)", status, parser.hasError());
+    return isAuthFailure(status) ? AUTH_FAILED : HTTP_ERROR;
   }
 
   nextCursorOut[0] = '\0';
@@ -168,7 +189,10 @@ ReadwiseClient::Result ReadwiseClient::downloadDocument(const char* apiKey, cons
 
   char url[URL_BUF_SIZE];
   char idEnc[64];
-  urlEncode(docId, idEnc, sizeof(idEnc));
+  if (!urlEncode(docId, idEnc, sizeof(idEnc))) {
+    LOG_ERR("RWISE", "Document id too long to encode");
+    return HTTP_ERROR;
+  }
   snprintf(url, sizeof(url), "%sid=%s&withHtmlContent=true", API_BASE, idEnc);
 
   RequestState state;
@@ -186,6 +210,7 @@ ReadwiseClient::Result ReadwiseClient::downloadDocument(const char* apiKey, cons
   headers.emplace_back("Authorization", std::string("Token ") + apiKey);
 
   LOG_INF("RWISE", "Fetching content: %s", url);
+  int status = 0;
   const bool fetched = HttpDownloader::fetchUrl(
       url,
       [&parser, cancelFlag](const uint8_t* data, size_t len) {
@@ -193,10 +218,11 @@ ReadwiseClient::Result ReadwiseClient::downloadDocument(const char* apiKey, cons
         parser.feed(reinterpret_cast<const char*>(data), len);
         return !parser.hasError();
       },
-      headers);
+      headers, &status);
   if (!fetched || parser.hasError() || state.aborted) {
-    LOG_ERR("RWISE", "Download failed (http ok: %d, json error: %d)", fetched, parser.hasError());
-    return (cancelFlag != nullptr && *cancelFlag) ? CANCELLED : HTTP_ERROR;
+    LOG_ERR("RWISE", "Download failed (http %d, json error: %d)", status, parser.hasError());
+    if (cancelFlag != nullptr && *cancelFlag) return CANCELLED;
+    return isAuthFailure(status) ? AUTH_FAILED : HTTP_ERROR;
   }
   return OK;
 }

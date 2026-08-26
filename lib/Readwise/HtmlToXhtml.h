@@ -38,18 +38,18 @@ class HtmlToXhtml {
  private:
   enum class State : uint8_t {
     TEXT,
-    ENTITY,          // collecting an '&...' sequence in text
-    TAG_START,       // just saw '<'
-    BANG,            // '<!' — deciding comment vs doctype
-    COMMENT,         // inside <!-- -->
-    SKIP_DECL,       // inside <!DOCTYPE ...> or <?...>
-    TAG_NAME,        // collecting an open tag name
-    CLOSING_NAME,    // collecting a close tag name
-    TAG_ATTRS,       // inside an open tag, between attributes
+    ENTITY,        // collecting an '&...' sequence in text
+    TAG_START,     // just saw '<'
+    BANG,          // '<!' — deciding comment vs doctype
+    COMMENT,       // inside <!-- -->
+    SKIP_DECL,     // inside <!DOCTYPE ...> or <?...>
+    TAG_NAME,      // collecting an open tag name
+    CLOSING_NAME,  // collecting a close tag name
+    TAG_ATTRS,     // inside an open tag, between attributes
     ATTR_NAME,
     ATTR_AFTER_NAME,
     ATTR_VALUE,
-    RAW_TEXT         // inside <script>/<style> content
+    RAW_TEXT  // inside <script>/<style> content
   };
 
   static constexpr size_t MAX_STACK = 24;
@@ -57,12 +57,16 @@ class HtmlToXhtml {
   static constexpr size_t MAX_ENTITY = 11;
   static constexpr size_t MAX_HREF = 255;
   static constexpr size_t MAX_DROP_DEPTH = 8;
+  // Text is emitted a byte at a time; without this buffer every byte would be
+  // a separate sink call, and each of those takes the HalStorage mutex.
+  static constexpr size_t OUT_BUF_SIZE = 256;
 
   const TagDef* findTag(const char* name) const;
 
   bool out(const char* s, size_t len);
   bool out(const char* s);
   bool outEscapedText(const char* s, size_t len);
+  bool flushOut();
 
   void closeTopTag();
   void closeUpTo(size_t target);
@@ -82,6 +86,9 @@ class HtmlToXhtml {
   void processCloseTag();
 
   Sink sink_;
+
+  char outBuf_[OUT_BUF_SIZE];
+  size_t outLen_ = 0;
 
   State state_ = State::TEXT;
   char tagName_[MAX_NAME + 1];

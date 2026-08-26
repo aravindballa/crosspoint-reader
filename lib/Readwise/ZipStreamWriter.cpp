@@ -56,15 +56,15 @@ bool ZipStreamWriter::beginEntry(const char* name) {
   e.size = 0;
 
   uint8_t hdr[30];
-  writeLe32(hdr, 0x04034B50u);   // local file header signature
-  writeLe16(hdr + 4, 20);        // version needed
-  writeLe16(hdr + 6, 0);         // flags
-  writeLe16(hdr + 8, 0);         // method: STORE
-  writeLe16(hdr + 10, 0);        // mod time
-  writeLe16(hdr + 12, 0x21);     // mod date (1980-01-01)
-  writeLe32(hdr + 14, 0);        // crc placeholder
-  writeLe32(hdr + 18, 0);        // compressed size placeholder
-  writeLe32(hdr + 22, 0);        // uncompressed size placeholder
+  writeLe32(hdr, 0x04034B50u);  // local file header signature
+  writeLe16(hdr + 4, 20);       // version needed
+  writeLe16(hdr + 6, 0);        // flags
+  writeLe16(hdr + 8, 0);        // method: STORE
+  writeLe16(hdr + 10, 0);       // mod time
+  writeLe16(hdr + 12, 0x21);    // mod date (1980-01-01)
+  writeLe32(hdr + 14, 0);       // crc placeholder
+  writeLe32(hdr + 18, 0);       // compressed size placeholder
+  writeLe32(hdr + 22, 0);       // uncompressed size placeholder
   writeLe16(hdr + 26, e.nameLen);
   writeLe16(hdr + 28, 0);  // extra field length
 
@@ -95,7 +95,8 @@ bool ZipStreamWriter::finishEntry() {
   if (!file_ || active_ < 0) return false;
   EntryInfo& e = entries_[active_];
 
-  uint8_t fields[10];
+  // crc + compressed size + uncompressed size, contiguous from LHDR_CRC_OFFSET.
+  uint8_t fields[12];
   writeLe32(fields, e.crc);
   writeLe32(fields + 4, e.size);  // compressed
   writeLe32(fields + 8, e.size);  // uncompressed
@@ -119,22 +120,22 @@ bool ZipStreamWriter::finish() {
   for (uint8_t i = 0; i < entryCount_; i++) {
     const EntryInfo& e = entries_[i];
     uint8_t rec[46];
-    writeLe32(rec, 0x02014B50u);       // central directory signature
-    writeLe16(rec + 4, 20);            // version made by
-    writeLe16(rec + 6, 20);            // version needed
-    writeLe16(rec + 8, 0);             // flags
-    writeLe16(rec + 10, 0);            // method: STORE
-    writeLe16(rec + 12, 0);            // mod time
-    writeLe16(rec + 14, 0x21);         // mod date
+    writeLe32(rec, 0x02014B50u);  // central directory signature
+    writeLe16(rec + 4, 20);       // version made by
+    writeLe16(rec + 6, 20);       // version needed
+    writeLe16(rec + 8, 0);        // flags
+    writeLe16(rec + 10, 0);       // method: STORE
+    writeLe16(rec + 12, 0);       // mod time
+    writeLe16(rec + 14, 0x21);    // mod date
     writeLe32(rec + 16, e.crc);
     writeLe32(rec + 20, e.size);
     writeLe32(rec + 24, e.size);
     writeLe16(rec + 28, e.nameLen);
-    writeLe16(rec + 30, 0);            // extra len
-    writeLe16(rec + 32, 0);            // comment len
-    writeLe16(rec + 34, 0);            // disk number start
-    writeLe16(rec + 36, 0);            // internal attrs
-    writeLe32(rec + 38, 0);            // external attrs
+    writeLe16(rec + 30, 0);  // extra len
+    writeLe16(rec + 32, 0);  // comment len
+    writeLe16(rec + 34, 0);  // disk number start
+    writeLe16(rec + 36, 0);  // internal attrs
+    writeLe32(rec + 38, 0);  // external attrs
     writeLe32(rec + 42, e.offset);
     if (!wrote(sizeof(rec), file_->write(rec, sizeof(rec))) ||
         !wrote(e.nameLen, file_->write(reinterpret_cast<const uint8_t*>(e.name), e.nameLen))) {
@@ -152,7 +153,7 @@ bool ZipStreamWriter::finish() {
   writeLe16(eocd + 10, entryCount_);
   writeLe32(eocd + 12, cdEnd - cdStart);  // central dir size
   writeLe32(eocd + 16, cdStart);
-  writeLe16(eocd + 20, 0);           // comment len
+  writeLe16(eocd + 20, 0);  // comment len
 
   if (!wrote(sizeof(eocd), file_->write(eocd, sizeof(eocd)))) {
     LOG_ERR("RWISE", "EOCD write failed");

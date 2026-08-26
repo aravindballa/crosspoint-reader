@@ -8,6 +8,7 @@
 #include <WiFi.h>
 
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -163,7 +164,9 @@ void ReadwiseSyncActivity::performSync() {
       }
     }
 
-    morePages = nextCursor[0] != '\0';
+    // A repeated cursor means the server is handing back the same page; stop
+    // rather than re-listing it forever.
+    morePages = nextCursor[0] != '\0' && strcmp(nextCursor, cursor) != 0;
     snprintf(cursor, sizeof(cursor), "%s", nextCursor);
   }
 

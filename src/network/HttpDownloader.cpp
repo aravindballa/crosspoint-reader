@@ -40,6 +40,7 @@ struct Sink {
   bool* cancelFlag = nullptr;
   size_t total = 0;
   size_t downloaded = 0;
+  int status = 0;  // final HTTP status, for callers that distinguish 401/403
 };
 
 bool isRedirect(int status) {
@@ -100,6 +101,7 @@ HttpDownloader::DownloadError runGetWolf(const std::string& startUrl, const std:
           return true;
         },
         [&sink]() { return sink.cancelFlag && *sink.cancelFlag; });
+    sink.status = status;
 
     if (http.aborted()) return HttpDownloader::ABORTED;
     if (status < 0) {
@@ -201,6 +203,7 @@ HttpDownloader::DownloadError runGet(const std::string& url, const std::string& 
     status = esp_http_client_get_status_code(client);
   }
 
+  sink.status = status;
   if (status != 200) {
     LOG_ERR("HTTP", "unexpected status: %d", status);
     esp_http_client_cleanup(client);
@@ -290,12 +293,15 @@ bool HttpDownloader::fetchUrl(const std::string& url, const DataCallback& onData
   return runGetSecure(url, username, password, sink) == OK;
 }
 
-bool HttpDownloader::fetchUrl(const std::string& url, const DataCallback& onData, const HeaderList& headers) {
+bool HttpDownloader::fetchUrl(const std::string& url, const DataCallback& onData, const HeaderList& headers,
+                              int* outStatus) {
   LOG_DBG("HTTP", "Fetching: %s", url.c_str());
   Sink sink;
   sink.write = onData;
   sink.extraHeaders = headers;
-  return runGetSecure(url, "", "", sink) == OK;
+  const bool ok = runGetSecure(url, "", "", sink) == OK;
+  if (outStatus != nullptr) *outStatus = sink.status;
+  return ok;
 }
 
 HttpDownloader::DownloadError HttpDownloader::downloadToFile(const std::string& url, const std::string& destPath,

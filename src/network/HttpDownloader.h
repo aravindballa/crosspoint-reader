@@ -43,9 +43,12 @@ class HttpDownloader {
 
   /**
    * Like the overload above, but sends arbitrary request headers (e.g. token
-   * auth) instead of Basic credentials.
+   * auth) instead of Basic credentials. When `outStatus` is non-null it
+   * receives the final HTTP status code, so callers can tell an auth
+   * rejection apart from a transport failure.
    */
-  static bool fetchUrl(const std::string& url, const DataCallback& onData, const HeaderList& headers);
+  static bool fetchUrl(const std::string& url, const DataCallback& onData, const HeaderList& headers,
+                       int* outStatus = nullptr);
 
   /**
    * Download a file to the SD card with optional credentials.

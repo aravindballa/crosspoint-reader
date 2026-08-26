@@ -86,7 +86,8 @@ bool EpubComposer::begin() {
     LOG_ERR("RWISE", "Cannot create /Readwise");
     return false;
   }
-  file_.close();
+  // Guard: HalFile::close() asserts on a never-opened file (impl == nullptr).
+  if (file_) file_.close();
   if (!Storage.openFileForWrite("RWISE", path_, file_)) {
     LOG_ERR("RWISE", "Cannot open %s", path_);
     return false;
@@ -184,6 +185,6 @@ bool EpubComposer::endContent(const char* title, const char* author, const char*
 void EpubComposer::abort() {
   // Explicit close before remove(): DESTRUCTOR_CLOSES_FILE would otherwise
   // run after the delete.
-  file_.close();
+  if (file_) file_.close();
   Storage.remove(path_);
 }

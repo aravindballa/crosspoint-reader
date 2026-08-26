@@ -162,6 +162,7 @@ void HtmlToXhtml::reset() {
   paragraphIndex_ = SIZE_MAX;
   rawTag_ = nullptr;
   rawMatchPos_ = 0;
+  outLen_ = 0;
   error_ = false;
 }
 
@@ -172,9 +173,24 @@ const HtmlToXhtml::TagDef* HtmlToXhtml::findTag(const char* name) const {
   return nullptr;
 }
 
-bool HtmlToXhtml::out(const char* s, const size_t len) {
+bool HtmlToXhtml::flushOut() {
+  if (error_ || outLen_ == 0) return !error_;
+  if (sink_.write(sink_.ctx, outBuf_, outLen_) != 0) error_ = true;
+  outLen_ = 0;
+  return !error_;
+}
+
+bool HtmlToXhtml::out(const char* s, size_t len) {
   if (error_ || len == 0) return !error_;
-  if (sink_.write(sink_.ctx, s, len) != 0) error_ = true;
+  while (len > 0) {
+    if (outLen_ == OUT_BUF_SIZE && !flushOut()) return false;
+    const size_t room = OUT_BUF_SIZE - outLen_;
+    const size_t n = len < room ? len : room;
+    memcpy(outBuf_ + outLen_, s, n);
+    outLen_ += n;
+    s += n;
+    len -= n;
+  }
   return !error_;
 }
 
@@ -367,6 +383,12 @@ void HtmlToXhtml::handleTextChar(const char c) {
   if (static_cast<uint8_t>(c) < 0x20 && c != '\t' && c != '\n' && c != '\r') {
     return;  // XML-invalid control character: strip
   }
+  // Whitespace outside a paragraph is layout, not content: pretty-printed HTML
+  // puts a newline between every block, and opening a paragraph for it would
+  // emit an empty <p> each time. Inside an open paragraph it is real spacing.
+  if (paragraphIndex_ == SIZE_MAX && (c == ' ' || c == '\t' || c == '\n' || c == '\r')) {
+    return;
+  }
   ensureParagraph();
   out(&c, 1);
 }
@@ -433,7 +455,9 @@ void HtmlToXhtml::handleEntityEnd(const bool terminated) {
 
   if (rlen > 0) {
     ensureParagraph();
-    out(resolved, rlen);
+    // Re-escape: &amp;/&lt;/&gt; resolve to characters that are themselves
+    // markup, and emitting them raw would make the XHTML ill-formed.
+    outEscapedText(resolved, rlen);
   }
   // Unknown entities are dropped silently rather than emitting invalid XML.
 }
@@ -682,4 +706,5 @@ void HtmlToXhtml::finish() {
   closeUpTo(0);
   paragraphIndex_ = SIZE_MAX;
   state_ = State::TEXT;
+  flushOut();
 }
